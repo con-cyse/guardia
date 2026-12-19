@@ -1,0 +1,10 @@
+/* Guardia: components/primitives */
+const $ = s => document.querySelector(s);
+const paths = { home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z', apps: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2', shield: 'm12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z m-4 9 3 3 5-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2', leaf: 'M20 3C8 2 2 8 5 15c4 8 15 2 15-12ZM5 21l10-12', users: 'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M2 21v-3a6 6 0 0 1 12 0v3 M16 4a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 5', lock: 'M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4', help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5m0 3v.1', arrow: 'm9 5 7 7-7 7', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1', check: 'm5 12 4 4L19 6', pause: 'M8 5v14M16 5v14', wifi: 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-10 4a5 5 0 0 1 6 0m-3 4v.1', download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v6m0-10v.1' };
+const icon = n => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n] || paths.info}"/></svg>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mins = n => n >= 60 ? `${Math.floor(n / 60)}h${n % 60 ? ' ' + n % 60 + 'm' : ''}` : `${n}m`;
+const btn = (text, action, cls = 'secondary') => `<button type="button" class="${cls}" data-action="${action}">${text}</button>`;
+const appIcon = a => `<span class="app-icon ${a.id}">${a.symbol}</span>`;
+const heading = (eyebrow, title, description, action = '') => `<div class="heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p class="muted">${description}</p></div>${action}</div>`;
+function setting(title, desc, i, target) { return `<button class="setting-row" data-route="${target}">${icon(i)}<span class="grow">${title}<small>${desc}</small></span>${icon('arrow')}</button>`; }
