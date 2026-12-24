@@ -38,7 +38,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     AsyncFunction("getVisibleApps") {
       val packageManager = context.packageManager
       val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-      val visibleApps = packageManager.queryIntentActivities(launchIntent, PackageManager.MATCH_DEFAULT_ONLY)
+      val visibleApps = packageManager.queryIntentActivities(launchIntent, 0)
       val essentialPackages = getEssentialPackages(packageManager)
       val usageByPackage = getTodayUsageByPackage()
 
