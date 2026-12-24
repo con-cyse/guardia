@@ -36,7 +36,12 @@ export function AndroidCapabilityProbeScreen() {
     try {
       const granted = hasUsageAccess();
       setAccessGranted(granted);
-      setApps(await getVisibleApps());
+      const refreshedApps = await getVisibleApps();
+      const selectablePackages = new Set(
+        refreshedApps.filter((app) => !app.isEssential).map((app) => app.packageName),
+      );
+      setApps(refreshedApps);
+      setSelectedPackages((current) => current.filter((packageName) => selectablePackages.has(packageName)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read Android capability data.');
     } finally {
