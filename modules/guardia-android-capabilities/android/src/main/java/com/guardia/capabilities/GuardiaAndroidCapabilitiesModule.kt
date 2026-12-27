@@ -22,14 +22,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GuardiaAndroidCapabilities")
 
-    Function("hasUsageAccess") {
-      val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-      appOps.checkOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS,
-        Process.myUid(),
-        context.packageName
-      ) == AppOpsManager.MODE_ALLOWED
-    }
+    Function("hasUsageAccess") { hasUsageAccess() }
 
     Function("openUsageAccessSettings") {
       context.startActivity(
@@ -91,6 +84,15 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     return result
   }
 
+  private fun hasUsageAccess(): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    return appOps.checkOpNoThrow(
+      AppOpsManager.OPSTR_GET_USAGE_STATS,
+      Process.myUid(),
+      context.packageName
+    ) == AppOpsManager.MODE_ALLOWED
+  }
+
   private fun getTodayUsageByPackage() = try {
     val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val start = Calendar.getInstance().apply {
@@ -118,7 +120,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     val dailyDurations = preferences.getString("$key:days", "").orEmpty()
       .split(',')
       .filter { it.contains('=') }
-      .associate { entry -> entry.substringBefore('=') to entry.substringAfter('=').toLongOrNull().orZero() }
+      .associate { entry -> entry.substringBefore('=') to (entry.substringAfter('=').toLongOrNull() ?: 0L) }
       .toMutableMap()
     var sessionStart: Long? = preferences.getLong("$key:session", -1L).takeIf { it >= 0L }
     val zone = java.util.TimeZone.getDefault().id
@@ -273,8 +275,6 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       cursor = segmentEnd
     }
   }
-
-  private fun String.toLongOrZero(): Long = toLongOrNull() ?: 0L
 
   private fun eventTypeName(type: Int): String? = when (type) {
     UsageEvents.Event.ACTIVITY_RESUMED -> "ACTIVITY_RESUMED"
