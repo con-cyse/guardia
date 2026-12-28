@@ -13,10 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  getContinuityReport,
   getVisibleApps,
   hasUsageAccess,
   isAvailable,
   openUsageAccessSettings,
+  type ContinuityReport,
   type VisibleAndroidApp,
 } from '../../../modules/guardia-android-capabilities/src';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,6 +30,9 @@ export function AndroidCapabilityProbeScreen() {
   const [selectedPackages, setSelectedPackages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [continuityPackage, setContinuityPackage] = useState<string | null>(null);
+  const [lastContinuityReport, setContinuityReport] = useState<ContinuityReport | null>(null);
+  const continuityReport = lastContinuityReport?.packageName === continuityPackage ? lastContinuityReport : null;
 
   const refresh = useCallback(async () => {
     if (Platform.OS !== 'android' || !isAvailable) return;
@@ -42,12 +47,13 @@ export function AndroidCapabilityProbeScreen() {
       );
       setApps(refreshedApps);
       setSelectedPackages((current) => current.filter((packageName) => selectablePackages.has(packageName)));
+      if (continuityPackage) setContinuityReport(await getContinuityReport(continuityPackage));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read Android capability data.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [continuityPackage]);
 
   useEffect(() => {
     const initialCheck = setTimeout(() => void refresh(), 0);
@@ -78,9 +84,15 @@ export function AndroidCapabilityProbeScreen() {
       accessibilityLabel={`${item.label}${item.isEssential ? `, essential: ${item.essentialReason}` : ''}`}
       accessibilityState={{ checked: selected, disabled: item.isEssential }}
       disabled={item.isEssential}
-      onPress={() => setSelectedPackages((current) => selected
-        ? current.filter((packageName) => packageName !== item.packageName)
-        : [...current, item.packageName])}
+      onPress={() => {
+        if (!selected && item.packageName !== continuityPackage) {
+          setContinuityReport(null);
+          setContinuityPackage(item.packageName);
+        }
+        setSelectedPackages((current) => selected
+          ? current.filter((packageName) => packageName !== item.packageName)
+          : [...current, item.packageName]);
+      }}
       style={[styles.appRow, { borderBottomColor: colors.line }]}
     >
       <View style={styles.appText}>
@@ -91,6 +103,7 @@ export function AndroidCapabilityProbeScreen() {
           {item.packageName}
         </Text>
       </View>
+
       <View style={styles.appMeta}>
           <Text style={[styles.usage, { color: colors.text }]}>
             {accessGranted ? `${Math.round(item.totalTimeInForegroundMs / 60_000)} min today` : 'Usage access required'}
@@ -182,6 +195,35 @@ export function AndroidCapabilityProbeScreen() {
         <Text style={[styles.body, { color: colors.muted, marginTop: 6 }]}>
           4. Confirm essential rows stay locked and cannot be selected. Record any missing apps or device-specific differences.
         </Text>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: colors.card }]}>
+        <Text style={[styles.cardTitle, { color: colors.text }]}>Monitoring continuity</Text>
+        <Text style={[styles.body, { color: colors.muted }]}>
+          Choose a test app below, then refresh after an interruption. The report queries Android usage events and saves a local checkpoint for that app.
+        </Text>
+        {continuityPackage ? (
+          <>
+            <Text style={[styles.body, { color: colors.text, marginTop: 8 }]}>Selected package: {continuityPackage}</Text>
+            <Text style={[styles.body, { color: colors.muted, marginTop: 4 }]}>Timezone: {continuityReport?.timezone ?? 'Loading'}</Text>
+            <Text style={[styles.body, { color: colors.muted, marginTop: 4 }]}>Query window: {continuityReport ? `${new Date(continuityReport.queryStartMs).toLocaleString()} to ${new Date(continuityReport.queryEndMs).toLocaleString()}` : 'Loading'}</Text>
+            <Text style={[styles.body, { color: colors.text, marginTop: 4 }]}>Confirmed foreground: {continuityReport ? `${Math.round(continuityReport.confirmedDurationMs / 1000)} sec` : 'Loading'}</Text>
+            {Object.entries(continuityReport?.confirmedByLocalDateMs ?? {}).map(([date, duration]) => (
+              <Text key={date} style={[styles.body, { color: colors.muted, marginTop: 3 }]}>
+                {date}: {Math.round(duration / 1000)} sec confirmed
+              </Text>
+            ))}
+            <Text style={[styles.body, { color: continuityReport?.gapReason ? colors.warning : colors.accent, marginTop: 4 }]}>Coverage: {continuityReport?.gapReason ?? (continuityReport?.checkpointAdvanced ? 'No detected gap in this query window' : 'Waiting for a query')}</Text>
+            <Text style={[styles.body, { color: colors.muted, marginTop: 4 }]}>Last reliable checkpoint: {continuityReport?.checkpointMs ? new Date(continuityReport.checkpointMs).toLocaleString() : 'None recorded'}</Text>
+            <Text style={[styles.body, { color: continuityReport?.incompleteFromMs ? colors.warning : colors.accent, marginTop: 4 }]}>Incomplete interval: {continuityReport?.incompleteFromMs ? `${new Date(continuityReport.incompleteFromMs).toLocaleString()} to ${continuityReport.incompleteToMs ? new Date(continuityReport.incompleteToMs).toLocaleString() : 'now'}` : 'None detected'}</Text>
+            <Text style={[styles.body, { color: colors.muted, marginTop: 4 }]}>Events returned: {continuityReport?.events.length ?? 0}</Text>
+            {continuityReport?.events.slice(-8).map((event, index) => (
+              <Text key={`${event.time}-${event.type}-${index}`} style={[styles.body, { color: colors.muted, marginTop: 3 }]}>
+                {new Date(event.time).toLocaleTimeString()} · {event.type}
+              </Text>
+            ))}
+          </>
+        ) : <Text style={[styles.body, { color: colors.muted, marginTop: 8 }]}>Select a nonessential app below to start its continuity report.</Text>}
       </View>
 
       <View style={styles.sectionHeading}>

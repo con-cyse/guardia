@@ -2,11 +2,13 @@ package com.guardia.capabilities
 
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
+import android.app.usage.UsageEvents
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
 import expo.modules.kotlin.modules.Module
@@ -20,14 +22,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GuardiaAndroidCapabilities")
 
-    Function("hasUsageAccess") {
-      val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-      appOps.checkOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS,
-        Process.myUid(),
-        context.packageName
-      ) == AppOpsManager.MODE_ALLOWED
-    }
+    Function("hasUsageAccess") { hasUsageAccess() }
 
     Function("openUsageAccessSettings") {
       context.startActivity(
@@ -64,6 +59,10 @@ class GuardiaAndroidCapabilitiesModule : Module() {
         .distinctBy { it["packageName"] }
         .sortedBy { (it["label"] as String).lowercase() }
     }
+
+    AsyncFunction("getContinuityReport") { packageName: String ->
+      getContinuityReport(packageName)
+    }
   }
 
   private fun getEssentialPackages(packageManager: PackageManager): Map<String, String> {
@@ -85,6 +84,15 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     return result
   }
 
+  private fun hasUsageAccess(): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    return appOps.checkOpNoThrow(
+      AppOpsManager.OPSTR_GET_USAGE_STATS,
+      Process.myUid(),
+      context.packageName
+    ) == AppOpsManager.MODE_ALLOWED
+  }
+
   private fun getTodayUsageByPackage() = try {
     val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
     val start = Calendar.getInstance().apply {
@@ -98,5 +106,213 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       ?: emptyMap()
   } catch (_: SecurityException) {
     emptyMap()
+  }
+
+  @Synchronized
+  private fun getContinuityReport(packageName: String): Map<String, Any?> {
+    val now = System.currentTimeMillis()
+    val preferences = context.getSharedPreferences("guardia_continuity", Context.MODE_PRIVATE)
+    val key = "checkpoint:$packageName"
+    val previousWallTime = preferences.getLong("$key:wall", 0L)
+    val previousElapsedTime = preferences.getLong("$key:elapsed", 0L)
+    val previousZone = preferences.getString("$key:zone", null)
+    val previousBootCount = preferences.getInt("$key:boot", -1)
+    var accumulatedDuration = preferences.getLong("$key:duration", 0L)
+    val dailyDurations = preferences.getString("$key:days", "").orEmpty()
+      .split(',')
+      .filter { it.contains('=') }
+      .associate { entry -> entry.substringBefore('=') to (entry.substringAfter('=').toLongOrNull() ?: 0L) }
+      .toMutableMap()
+    val previousSessionStart = preferences.getLong("$key:session", -1L).takeIf { it >= 0L }
+    var resetBoundary = preferences.getLong("$key:resetBoundary", -1L).takeIf { it >= 0L }
+    val zone = java.util.TimeZone.getDefault().id
+    val bootCount = readBootCount()
+    val checkpointValid = previousWallTime > 0L && previousElapsedTime > 0L
+    val clockChanged = checkpointValid &&
+      (now < previousWallTime || SystemClock.elapsedRealtime() < previousElapsedTime ||
+        kotlin.math.abs((now - previousWallTime) -
+          (SystemClock.elapsedRealtime() - previousElapsedTime)) > 120_000L)
+    val rebooted = checkpointValid && bootCount >= 0 && previousBootCount >= 0 && bootCount != previousBootCount
+    val timezoneChanged = checkpointValid && previousZone != null && previousZone != zone
+    val continuityReset = rebooted || clockChanged || timezoneChanged
+    val savedSessionStart = previousSessionStart.takeUnless { continuityReset }
+    var sessionStart: Long? = null
+    val accessGranted = hasUsageAccess()
+    // Replay the uncounted session to verify its opening event is still available.
+    val start = if (checkpointValid) {
+      val overlapStart = (minOf(previousWallTime, now) - 60_000L).coerceAtLeast(0L)
+      minOf(savedSessionStart ?: overlapStart, overlapStart)
+    }
+      else Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+      }.timeInMillis
+    val queryEnd = now
+    var queryAvailable = false
+    val events = mutableListOf<Map<String, Any>>()
+    var missingBoundaryFrom = savedSessionStart
+
+    if (accessGranted) {
+      try {
+        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val usageEvents = manager.queryEvents(start, queryEnd)
+        if (usageEvents != null) {
+          queryAvailable = true
+          val event = UsageEvents.Event()
+          while (usageEvents.hasNextEvent()) {
+            usageEvents.getNextEvent(event)
+            val typeName = eventTypeName(event.eventType)
+            if (typeName == null || (event.packageName != packageName && !typeName.startsWith("SCREEN_") && !typeName.startsWith("KEYGUARD_"))) continue
+            if (continuityReset) continue
+            if (event.timeStamp >= previousWallTime) {
+              events.add(mapOf("time" to event.timeStamp, "type" to typeName))
+            }
+            if (event.packageName != packageName ||
+              event.timeStamp < (savedSessionStart ?: previousWallTime)) continue
+            when (event.eventType) {
+              UsageEvents.Event.ACTIVITY_RESUMED -> {
+                if (event.timeStamp == savedSessionStart) missingBoundaryFrom = null
+                val open = sessionStart
+                if (open != null && event.timeStamp > open) {
+                  missingBoundaryFrom = minOf(missingBoundaryFrom ?: open, open)
+                }
+                sessionStart = event.timeStamp
+                resetBoundary = null
+              }
+              UsageEvents.Event.ACTIVITY_PAUSED,
+              UsageEvents.Event.ACTIVITY_STOPPED -> {
+                val open = sessionStart
+                if (open != null && event.timeStamp >= open) {
+                  accumulatedDuration += event.timeStamp - open
+                  addDurationToLocalDays(dailyDurations, open, event.timeStamp)
+                  sessionStart = null
+                } else {
+                  resetBoundary?.let { boundary ->
+                    missingBoundaryFrom = minOf(missingBoundaryFrom ?: boundary, boundary)
+                  }
+                }
+                resetBoundary = null
+              }
+            }
+          }
+          // A later unmatched close may belong to a session discarded by this reset.
+          if (continuityReset) resetBoundary = queryEnd
+        }
+      } catch (_: SecurityException) {
+        queryAvailable = false
+      }
+    }
+
+    val gapReason = when {
+      !accessGranted -> "Usage Access is not granted"
+      !queryAvailable -> "Android did not return usage events for this window"
+      !checkpointValid -> "Initial checkpoint has no earlier coverage to verify"
+      rebooted -> "Device rebooted since the previous checkpoint"
+      clockChanged -> "Wall clock changed or elapsed time did not match"
+      timezoneChanged -> "Timezone changed since the previous checkpoint"
+      missingBoundaryFrom != null -> "A foreground session boundary could not be verified"
+      else -> null
+    }
+    val newIncompleteFrom = when {
+      !accessGranted || !queryAvailable -> previousWallTime.takeIf { it > 0L } ?: start
+      continuityReset -> minOf(previousSessionStart ?: previousWallTime, previousWallTime)
+      !checkpointValid -> start
+      else -> missingBoundaryFrom
+    }
+    val storedIncompleteFrom = preferences.getLong("$key:incompleteFrom", -1L)
+    val storedIncompleteTo = preferences.getLong("$key:incompleteTo", -1L)
+    val incompleteBounds = listOfNotNull(
+      storedIncompleteFrom.takeIf { it >= 0L },
+      storedIncompleteTo.takeIf { it >= 0L },
+      newIncompleteFrom,
+      queryEnd.takeIf { newIncompleteFrom != null || (storedIncompleteFrom >= 0L && storedIncompleteTo < 0L) }
+    )
+    val incompleteFrom = incompleteBounds.minOrNull()
+    val incompleteTo = incompleteBounds.maxOrNull()
+    val storedGapReason = preferences.getString("$key:incompleteReason", null)
+    val checkpointAdvanced = accessGranted && queryAvailable
+    val checkpoint = if (checkpointAdvanced) queryEnd else previousWallTime.takeIf { it > 0L }
+    if (checkpointAdvanced) {
+      preferences.edit()
+        .putLong("$key:wall", queryEnd)
+        .putLong("$key:elapsed", SystemClock.elapsedRealtime())
+        .putString("$key:zone", zone)
+        .putInt("$key:boot", bootCount)
+        .putLong("$key:duration", accumulatedDuration)
+        .putLong("$key:session", sessionStart ?: -1L)
+        .putLong("$key:resetBoundary", resetBoundary ?: -1L)
+        .putString("$key:days", dailyDurations.entries.joinToString(",") { "${it.key}=${it.value}" })
+        .putLong("$key:incompleteFrom", incompleteFrom ?: -1L)
+        .putLong("$key:incompleteTo", incompleteTo ?: -1L)
+        .putString("$key:incompleteReason", gapReason ?: storedGapReason)
+        .apply()
+    } else if (newIncompleteFrom != null) {
+      preferences.edit()
+        .putLong("$key:incompleteFrom", incompleteFrom ?: newIncompleteFrom)
+        .putLong("$key:incompleteTo", incompleteTo ?: queryEnd)
+        .putString("$key:incompleteReason", gapReason ?: storedGapReason)
+        .apply()
+    }
+
+    return mapOf(
+      "packageName" to packageName,
+      "queryStartMs" to start,
+      "queryEndMs" to queryEnd,
+      "timezone" to zone,
+      "accessGranted" to accessGranted,
+      "queryAvailable" to queryAvailable,
+      "checkpointMs" to checkpoint,
+      "checkpointAdvanced" to checkpointAdvanced,
+      "confirmedDurationMs" to accumulatedDuration,
+      "confirmedByLocalDateMs" to dailyDurations,
+      "incompleteFromMs" to incompleteFrom,
+      "incompleteToMs" to incompleteTo,
+      "gapReason" to (gapReason ?: storedGapReason),
+      "clockChanged" to clockChanged,
+      "rebooted" to rebooted,
+      "timezoneChanged" to timezoneChanged,
+      "events" to events
+    )
+  }
+
+  private fun readBootCount(): Int = try {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+      android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+    } else -1
+  } catch (_: Exception) { -1 }
+
+  private fun addDurationToLocalDays(durations: MutableMap<String, Long>, start: Long, end: Long) {
+    var cursor = start
+    while (cursor < end) {
+      val day = Calendar.getInstance().apply { timeInMillis = cursor }
+      val dayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).apply {
+        timeZone = day.timeZone
+      }.format(java.util.Date(cursor))
+      val nextDay = (day.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_MONTH, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+      }.timeInMillis
+      val segmentEnd = minOf(end, nextDay)
+      durations[dayKey] = (durations[dayKey] ?: 0L) + (segmentEnd - cursor)
+      cursor = segmentEnd
+    }
+  }
+
+  private fun eventTypeName(type: Int): String? = when (type) {
+    UsageEvents.Event.ACTIVITY_RESUMED -> "ACTIVITY_RESUMED"
+    UsageEvents.Event.ACTIVITY_PAUSED -> "ACTIVITY_PAUSED"
+    UsageEvents.Event.ACTIVITY_STOPPED -> "ACTIVITY_STOPPED"
+    UsageEvents.Event.MOVE_TO_FOREGROUND -> "MOVE_TO_FOREGROUND"
+    UsageEvents.Event.MOVE_TO_BACKGROUND -> "MOVE_TO_BACKGROUND"
+    UsageEvents.Event.SCREEN_INTERACTIVE -> "SCREEN_INTERACTIVE"
+    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> "SCREEN_NON_INTERACTIVE"
+    UsageEvents.Event.KEYGUARD_SHOWN -> "KEYGUARD_SHOWN"
+    UsageEvents.Event.KEYGUARD_HIDDEN -> "KEYGUARD_HIDDEN"
+    else -> null
   }
 }
