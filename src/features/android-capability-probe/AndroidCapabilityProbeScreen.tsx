@@ -31,7 +31,8 @@ export function AndroidCapabilityProbeScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [continuityPackage, setContinuityPackage] = useState<string | null>(null);
-  const [continuityReport, setContinuityReport] = useState<ContinuityReport | null>(null);
+  const [lastContinuityReport, setContinuityReport] = useState<ContinuityReport | null>(null);
+  const continuityReport = lastContinuityReport?.packageName === continuityPackage ? lastContinuityReport : null;
 
   const refresh = useCallback(async () => {
     if (Platform.OS !== 'android' || !isAvailable) return;
@@ -84,7 +85,10 @@ export function AndroidCapabilityProbeScreen() {
       accessibilityState={{ checked: selected, disabled: item.isEssential }}
       disabled={item.isEssential}
       onPress={() => {
-        if (!selected) setContinuityPackage(item.packageName);
+        if (!selected && item.packageName !== continuityPackage) {
+          setContinuityReport(null);
+          setContinuityPackage(item.packageName);
+        }
         setSelectedPackages((current) => selected
           ? current.filter((packageName) => packageName !== item.packageName)
           : [...current, item.packageName]);
