@@ -4,6 +4,7 @@ reviews:
   request_changes_workflow: true
   auto_review:
     enabled: true
+    auto_incremental_review: false
     drafts: true
     base_branches:
       - ".*"
