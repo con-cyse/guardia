@@ -207,15 +207,15 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       else -> null
     }
     val storedIncompleteFrom = preferences.getLong("$key:incompleteFrom", -1L)
-    val incompleteFrom = if (newIncompleteFrom != null && storedIncompleteFrom < 0L) newIncompleteFrom
-      else storedIncompleteFrom.takeIf { it >= 0L }
     val storedIncompleteTo = preferences.getLong("$key:incompleteTo", -1L)
-    val incompleteTo = when {
-      newIncompleteFrom != null -> queryEnd
-      storedIncompleteTo >= 0L -> storedIncompleteTo
-      incompleteFrom != null -> queryEnd
-      else -> null
-    }
+    val incompleteBounds = listOfNotNull(
+      storedIncompleteFrom.takeIf { it >= 0L },
+      storedIncompleteTo.takeIf { it >= 0L },
+      newIncompleteFrom,
+      queryEnd.takeIf { newIncompleteFrom != null || (storedIncompleteFrom >= 0L && storedIncompleteTo < 0L) }
+    )
+    val incompleteFrom = incompleteBounds.minOrNull()
+    val incompleteTo = incompleteBounds.maxOrNull()
     val storedGapReason = preferences.getString("$key:incompleteReason", null)
     val checkpointAdvanced = accessGranted && queryAvailable
     val checkpoint = if (checkpointAdvanced) queryEnd else previousWallTime.takeIf { it > 0L }
