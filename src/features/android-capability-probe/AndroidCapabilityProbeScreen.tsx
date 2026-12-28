@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { NotificationAssessmentCard } from '../notifications/NotificationAssessmentCard';
 import {
   getContinuityReport,
   getVisibleApps,
@@ -128,6 +129,15 @@ export function AndroidCapabilityProbeScreen() {
       <Text style={[styles.description, { color: colors.muted }]}>
         This diagnostic screen reads Android usage access and launcher-visible apps on this device.
       </Text>
+
+      <NotificationAssessmentCard
+        cardColor={colors.card}
+        textColor={colors.text}
+        mutedColor={colors.muted}
+        lineColor={colors.line}
+        accentColor={colors.accent}
+        warningColor={colors.warning}
+      />
 
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <Text style={[styles.cardTitle, { color: colors.text }]}>Test device</Text>
