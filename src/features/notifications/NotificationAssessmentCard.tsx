@@ -39,6 +39,9 @@ export function NotificationAssessmentCard({
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [showBreakPreview, setShowBreakPreview] = useState(false);
+  const channelBlocked = channel?.importance === Notifications.AndroidImportance.NONE;
+  const canSchedule = permission?.granted === true && !channelBlocked;
+  const channelRecoveryMessage = 'Enable the Guardia reminder test channel in Android Settings to schedule a reminder.';
 
   const refresh = useCallback(async () => {
     setChecking(true);
@@ -75,8 +78,8 @@ export function NotificationAssessmentCard({
     const receivedSubscription = Notifications.addNotificationReceivedListener((notification) => {
       setMessage(`Notification received at ${new Date(notification.date).toLocaleTimeString()}.`);
     });
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      setMessage(`Notification opened at ${new Date(response.notification.date).toLocaleTimeString()}.`);
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(() => {
+      setMessage(`Notification opened at ${new Date().toLocaleTimeString()}.`);
     });
 
     return () => {
@@ -114,6 +117,10 @@ export function NotificationAssessmentCard({
       setMessage('Allow notifications before scheduling the test reminder.');
       return;
     }
+    if (channelBlocked) {
+      setMessage(channelRecoveryMessage);
+      return;
+    }
 
     setMessage(null);
     try {
@@ -145,7 +152,7 @@ export function NotificationAssessmentCard({
         : 'Not requested'
     : 'Checking';
   const channelLabel = channel
-    ? channel.importance === Notifications.AndroidImportance.NONE
+    ? channelBlocked
       ? 'Blocked in Android settings'
       : `${channel.name ?? 'Available'} (importance ${channel.importance})`
     : Platform.OS === 'android'
@@ -163,9 +170,12 @@ export function NotificationAssessmentCard({
       <Text style={[styles.status, { color: permission?.granted ? accentColor : warningColor }]}>
         Notification permission: {permissionLabel}
       </Text>
-      <Text style={[styles.status, { color: channel?.importance === Notifications.AndroidImportance.NONE ? warningColor : mutedColor }]}>
+      <Text style={[styles.status, { color: channelBlocked ? warningColor : mutedColor }]}>
         Android channel: {channelLabel}
       </Text>
+      {channelBlocked ? (
+        <Text style={[styles.body, { color: warningColor }]}>{channelRecoveryMessage}</Text>
+      ) : null}
 
       <View style={styles.actions}>
         <Pressable
@@ -184,9 +194,9 @@ export function NotificationAssessmentCard({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          disabled={!permission?.granted}
+          disabled={!canSchedule}
           onPress={() => void scheduleTestNotification()}
-          style={[styles.button, styles.secondary, { borderColor: accentColor, opacity: permission?.granted ? 1 : 0.55 }]}
+          style={[styles.button, styles.secondary, { borderColor: accentColor, opacity: canSchedule ? 1 : 0.55 }]}
         >
           <Text style={[styles.secondaryText, { color: accentColor }]}>Schedule 30-second test reminder</Text>
         </Pressable>
