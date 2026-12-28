@@ -108,6 +108,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     emptyMap()
   }
 
+  @Synchronized
   private fun getContinuityReport(packageName: String): Map<String, Any?> {
     val now = System.currentTimeMillis()
     val preferences = context.getSharedPreferences("guardia_continuity", Context.MODE_PRIVATE)
@@ -122,7 +123,8 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       .filter { it.contains('=') }
       .associate { entry -> entry.substringBefore('=') to (entry.substringAfter('=').toLongOrNull() ?: 0L) }
       .toMutableMap()
-    var sessionStart: Long? = preferences.getLong("$key:session", -1L).takeIf { it >= 0L }
+    val previousSessionStart = preferences.getLong("$key:session", -1L).takeIf { it >= 0L }
+    var resetBoundary = preferences.getLong("$key:resetBoundary", -1L).takeIf { it >= 0L }
     val zone = java.util.TimeZone.getDefault().id
     val bootCount = readBootCount()
     val checkpointValid = previousWallTime > 0L && previousElapsedTime > 0L
@@ -133,9 +135,14 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     val rebooted = checkpointValid && bootCount >= 0 && previousBootCount >= 0 && bootCount != previousBootCount
     val timezoneChanged = checkpointValid && previousZone != null && previousZone != zone
     val continuityReset = rebooted || clockChanged || timezoneChanged
-    if (continuityReset) sessionStart = null
+    val savedSessionStart = previousSessionStart.takeUnless { continuityReset }
+    var sessionStart: Long? = null
     val accessGranted = hasUsageAccess()
-    val start = if (checkpointValid) (previousWallTime - 60_000L).coerceAtLeast(0L)
+    // Replay the uncounted session to verify its opening event is still available.
+    val start = if (checkpointValid) {
+      val overlapStart = (minOf(previousWallTime, now) - 60_000L).coerceAtLeast(0L)
+      minOf(savedSessionStart ?: overlapStart, overlapStart)
+    }
       else Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -145,8 +152,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     val queryEnd = now
     var queryAvailable = false
     val events = mutableListOf<Map<String, Any>>()
-    var activeDuration = 0L
-    val currentDailyDurations = dailyDurations.toMutableMap()
+    var missingBoundaryFrom = savedSessionStart
 
     if (accessGranted) {
       try {
@@ -160,31 +166,39 @@ class GuardiaAndroidCapabilitiesModule : Module() {
             val typeName = eventTypeName(event.eventType)
             if (typeName == null || (event.packageName != packageName && !typeName.startsWith("SCREEN_") && !typeName.startsWith("KEYGUARD_"))) continue
             if (continuityReset) continue
-            if (event.timeStamp <= previousWallTime) continue
-            events.add(mapOf("time" to event.timeStamp, "type" to typeName))
-            if (event.timeStamp <= previousWallTime) continue
+            if (event.timeStamp >= previousWallTime) {
+              events.add(mapOf("time" to event.timeStamp, "type" to typeName))
+            }
+            if (event.packageName != packageName ||
+              event.timeStamp < (savedSessionStart ?: previousWallTime)) continue
             when (event.eventType) {
-              UsageEvents.Event.ACTIVITY_RESUMED,
-              UsageEvents.Event.MOVE_TO_FOREGROUND -> if (event.packageName == packageName && sessionStart == null) sessionStart = event.timeStamp
-              UsageEvents.Event.ACTIVITY_PAUSED,
-              UsageEvents.Event.ACTIVITY_STOPPED,
-              UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+              UsageEvents.Event.ACTIVITY_RESUMED -> {
+                if (event.timeStamp == savedSessionStart) missingBoundaryFrom = null
                 val open = sessionStart
-                if (event.packageName == packageName && open != null && event.timeStamp >= open) {
+                if (open != null && event.timeStamp > open) {
+                  missingBoundaryFrom = minOf(missingBoundaryFrom ?: open, open)
+                }
+                sessionStart = event.timeStamp
+                resetBoundary = null
+              }
+              UsageEvents.Event.ACTIVITY_PAUSED,
+              UsageEvents.Event.ACTIVITY_STOPPED -> {
+                val open = sessionStart
+                if (open != null && event.timeStamp >= open) {
                   accumulatedDuration += event.timeStamp - open
                   addDurationToLocalDays(dailyDurations, open, event.timeStamp)
                   sessionStart = null
+                } else {
+                  resetBoundary?.let { boundary ->
+                    missingBoundaryFrom = minOf(missingBoundaryFrom ?: boundary, boundary)
+                  }
                 }
+                resetBoundary = null
               }
             }
           }
-          currentDailyDurations.clear()
-          currentDailyDurations.putAll(dailyDurations)
-          val open = sessionStart
-          if (open != null && open <= queryEnd) {
-            activeDuration = queryEnd - open
-            addDurationToLocalDays(currentDailyDurations, open, queryEnd)
-          }
+          // A later unmatched close may belong to a session discarded by this reset.
+          if (continuityReset) resetBoundary = queryEnd
         }
       } catch (_: SecurityException) {
         queryAvailable = false
@@ -198,13 +212,14 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       rebooted -> "Device rebooted since the previous checkpoint"
       clockChanged -> "Wall clock changed or elapsed time did not match"
       timezoneChanged -> "Timezone changed since the previous checkpoint"
+      missingBoundaryFrom != null -> "A foreground session boundary could not be verified"
       else -> null
     }
     val newIncompleteFrom = when {
       !accessGranted || !queryAvailable -> previousWallTime.takeIf { it > 0L } ?: start
-      rebooted || clockChanged || timezoneChanged -> previousWallTime
+      continuityReset -> minOf(previousSessionStart ?: previousWallTime, previousWallTime)
       !checkpointValid -> start
-      else -> null
+      else -> missingBoundaryFrom
     }
     val storedIncompleteFrom = preferences.getLong("$key:incompleteFrom", -1L)
     val storedIncompleteTo = preferences.getLong("$key:incompleteTo", -1L)
@@ -227,6 +242,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
         .putInt("$key:boot", bootCount)
         .putLong("$key:duration", accumulatedDuration)
         .putLong("$key:session", sessionStart ?: -1L)
+        .putLong("$key:resetBoundary", resetBoundary ?: -1L)
         .putString("$key:days", dailyDurations.entries.joinToString(",") { "${it.key}=${it.value}" })
         .putLong("$key:incompleteFrom", incompleteFrom ?: -1L)
         .putLong("$key:incompleteTo", incompleteTo ?: -1L)
@@ -249,8 +265,8 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       "queryAvailable" to queryAvailable,
       "checkpointMs" to checkpoint,
       "checkpointAdvanced" to checkpointAdvanced,
-      "confirmedDurationMs" to accumulatedDuration + activeDuration,
-      "confirmedByLocalDateMs" to currentDailyDurations,
+      "confirmedDurationMs" to accumulatedDuration,
+      "confirmedByLocalDateMs" to dailyDurations,
       "incompleteFromMs" to incompleteFrom,
       "incompleteToMs" to incompleteTo,
       "gapReason" to (gapReason ?: storedGapReason),
