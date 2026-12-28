@@ -178,6 +178,8 @@ class GuardiaAndroidCapabilitiesModule : Module() {
               }
             }
           }
+          currentDailyDurations.clear()
+          currentDailyDurations.putAll(dailyDurations)
           val open = sessionStart
           if (open != null && open <= queryEnd) {
             activeDuration = queryEnd - open
@@ -207,6 +209,13 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     val storedIncompleteFrom = preferences.getLong("$key:incompleteFrom", -1L)
     val incompleteFrom = if (newIncompleteFrom != null && storedIncompleteFrom < 0L) newIncompleteFrom
       else storedIncompleteFrom.takeIf { it >= 0L }
+    val storedIncompleteTo = preferences.getLong("$key:incompleteTo", -1L)
+    val incompleteTo = when {
+      newIncompleteFrom != null -> queryEnd
+      storedIncompleteTo >= 0L -> storedIncompleteTo
+      incompleteFrom != null -> queryEnd
+      else -> null
+    }
     val storedGapReason = preferences.getString("$key:incompleteReason", null)
     val checkpointAdvanced = accessGranted && queryAvailable
     val checkpoint = if (checkpointAdvanced) queryEnd else previousWallTime.takeIf { it > 0L }
@@ -220,11 +229,13 @@ class GuardiaAndroidCapabilitiesModule : Module() {
         .putLong("$key:session", sessionStart ?: -1L)
         .putString("$key:days", dailyDurations.entries.joinToString(",") { "${it.key}=${it.value}" })
         .putLong("$key:incompleteFrom", incompleteFrom ?: -1L)
+        .putLong("$key:incompleteTo", incompleteTo ?: -1L)
         .putString("$key:incompleteReason", gapReason ?: storedGapReason)
         .apply()
     } else if (newIncompleteFrom != null) {
       preferences.edit()
         .putLong("$key:incompleteFrom", incompleteFrom ?: newIncompleteFrom)
+        .putLong("$key:incompleteTo", incompleteTo ?: queryEnd)
         .putString("$key:incompleteReason", gapReason ?: storedGapReason)
         .apply()
     }
@@ -241,7 +252,7 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       "confirmedDurationMs" to accumulatedDuration + activeDuration,
       "confirmedByLocalDateMs" to currentDailyDurations,
       "incompleteFromMs" to incompleteFrom,
-      "incompleteToMs" to if (incompleteFrom != null) queryEnd else null,
+      "incompleteToMs" to incompleteTo,
       "gapReason" to (gapReason ?: storedGapReason),
       "clockChanged" to clockChanged,
       "rebooted" to rebooted,
