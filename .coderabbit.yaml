@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 inheritance: true
 reviews:
-  request_changes_workflow: true
+  auto_approvals:
+    enabled: false
   auto_review:
     enabled: true
     auto_incremental_review: false
