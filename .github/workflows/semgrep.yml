@@ -1,0 +1,32 @@
+name: Semgrep
+
+on:
+  pull_request:
+    branches: [main, develop, feature/backend, feature/frontend, feature/integration, feature/contract-mock]
+  push:
+    branches: [main, develop, feature/backend, feature/frontend, feature/integration, feature/contract-mock]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-scan:
+    name: security-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SEMGREP_ENABLE_VERSION_CHECK: "0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Semgrep CE
+        run: pipx install semgrep==1.190.0
+
+      - name: Report baseline findings
+        run: |
+          semgrep --version
+          semgrep scan --config p/default --metrics=off --strict --verbose
