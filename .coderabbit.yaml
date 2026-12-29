@@ -1,11 +1,544 @@
+
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "en-US"
 inheritance: true
+early_access: false
+
 reviews:
+  # Review behavior
+  profile: "assertive"
+  request_changes_workflow: true
+  review_status: true
+  review_details: true
+
+  # Pull request summaries
+  high_level_summary: true
+  collapse_walkthrough: false
+  changed_files_summary: true
+  sequence_diagrams: true
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  poem: false
+
+  # Labels and reviewers
+  suggested_labels: true
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+
+  # Prevent automatic approval
   auto_approvals:
     enabled: false
+
+  # Automatic pull request reviews
   auto_review:
     enabled: true
-    auto_incremental_review: false
-    drafts: true
+    auto_incremental_review: true
+    drafts: false
+
+    # Review only PRs targeting these branches
     base_branches:
-      - ".*"
+      - "^main$"
+      - "^develop$"
+      - "^feature/backend$"
+      - "^feature/frontend$"
+      - "^feature/integration$"
+      - "^feature/contract-mock$"
+
+  # Exclude generated artifacts and binary assets
+  path_filters:
+    - "!**/node_modules/**"
+    - "!**/.expo/**"
+    - "!**/.gradle/**"
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/coverage/**"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.jpeg"
+    - "!**/*.webp"
+    - "!**/*.ttf"
+    - "!**/*.otf"
+    - "!**/*.apk"
+    - "!**/*.aab"
+
+  # Guardia-specific review instructions
+  path_instructions:
+
+    # General project rules
+    - path: "**/*"
+      instructions: |
+        Guardia is an Android-first parental screen-time
+        management application built with Expo SDK 57,
+        React Native, TypeScript, Expo Router, native Android
+        Expo modules, Supabase and PostgreSQL.
+
+        Follow AGENTS.md, the approved architecture,
+        design system, mockup and linked GitHub issue
+        acceptance criteria.
+
+        Prioritize findings in this order:
+        1. Security, privacy and authorization.
+        2. Correctness and data integrity.
+        3. Architecture and service boundaries.
+        4. Android compatibility and permission handling.
+        5. Missing tests and unhandled edge cases.
+        6. Accessibility and design consistency.
+        7. Performance and maintainability.
+        8. Code style.
+
+        Supabase must contain only approved adult account
+        data, legal receipts, privacy request records and
+        authorized internal processing records.
+
+        Child profiles, aliases, guardian PINs, app inventories,
+        budgets, consent configuration and device usage
+        must remain on-device.
+
+        Never expose privileged credentials or transmit
+        child/device information through cloud requests,
+        analytics, telemetry, crash reports or logs.
+
+        Respect the current milestone and linked issue scope.
+        Do not demand implementation planned for later milestones.
+
+        Avoid speculative findings, unnecessary stylistic
+        comments and unrelated refactoring suggestions.
+
+        Explain confirmed defects, their consequences,
+        practical fixes and relevant regression tests.
+
+        Treat security, privacy, authorization and serious
+        data integrity violations as merge-blocking findings.
+
+        Never claim automated, physical-device or deployment
+        checks have passed without supporting evidence.
+
+    # Expo Router
+    - path: "src/app/**"
+      instructions: |
+        Keep Expo Router routes and layouts thin.
+        Routes should compose feature screens and navigation.
+        Do not place business logic or direct database
+        access inside route files.
+
+        Check protected routes, deep links and back navigation.
+        Route guards alone are not sufficient authorization.
+        Sensitive mutations must enforce authorization
+        at the appropriate native or server boundary.
+
+    # Shared UI components
+    - path: "src/components/ui/**"
+      instructions: |
+        Prefer reusable components and typed props.
+        Use existing semantic design tokens.
+        Maintain minimum 48 dp touch targets.
+        Support scalable text, accessible labels,
+        visible focus and reduced motion.
+
+        Verify light, dark and system appearance.
+        Ensure dialogs restore focus.
+        Do not communicate warnings through color alone.
+        Avoid unnecessary component duplication.
+
+    # Layout components
+    - path: "src/components/layout/**"
+      instructions: |
+        Verify safe areas, scrolling, keyboard handling,
+        narrow-screen layouts and accessibility.
+        Reuse shared layout components.
+        Avoid hardcoded screen dimensions.
+        Support dynamic text scaling and system appearance.
+
+    # Feature components
+    - path: "src/features/**"
+      instructions: |
+        Keep feature-specific logic within its feature.
+        Reuse shared components and domain rules.
+        Handle loading, empty, offline, error and
+        interrupted states.
+
+        Preserve guardian authorization and child-mode
+        navigation restrictions.
+
+        Keep fixture switching restricted to development
+        and testing environments.
+
+        Do not introduce live services before the
+        corresponding milestone permits integration.
+
+    # Guardian authorization
+    - path: "src/features/guardian/**"
+      instructions: |
+        Treat authorization bypasses as critical findings.
+
+        Real PIN verification and privileged local mutation
+        checks must be enforced in the native layer.
+
+        Verify persistent five-attempt/five-minute lockout,
+        idle expiry and platform-protected credential storage.
+
+        Recheck authorization before protected mutations.
+        Check bypasses through deep links, back navigation,
+        application restart and expired authorization.
+
+        Lost-PIN recovery requires verified online ownership
+        and explicit local reset.
+
+    # Profile management
+    - path: "src/features/profiles/**"
+      instructions: |
+        Support one adult and up to five local child aliases.
+        Keep child profiles and consent configuration local.
+        Require guardian authorization for protected changes.
+        Confirm destructive operations.
+        Preserve independent per-profile settings.
+        Check profile switching and usage attribution.
+
+    # App selection and budgeting
+    - path: "src/features/apps/**"
+      instructions: |
+        Validate integer daily budgets from 0 to 1440 minutes.
+        Zero budget means no available time for selected apps.
+        Empty selection suspends tracking.
+        Essential apps must remain available.
+
+        Preserve recorded usage when selections change.
+        Require guardian authorization for protected writes.
+        Verify app search, selection and accessibility.
+        Prefer virtualized lists for large app inventories.
+
+    # Today dashboard
+    - path: "src/features/today/**"
+      instructions: |
+        Verify counted time, remaining time, daily budget,
+        active profile, reset time and last reliable reading.
+
+        Cover normal, warning, exhausted, incomplete,
+        interrupted, empty, paused, override and offline states.
+
+        Treat incomplete monitoring as incomplete data,
+        never as zero usage.
+
+        Ensure progress visuals expose accessible spoken values.
+
+    # Onboarding
+    - path: "src/features/onboarding/**"
+      instructions: |
+        Keep legal acknowledgments separate from optional
+        monitoring consent.
+
+        Verify adult account setup, email verification,
+        guardian PIN setup and permission review.
+
+        Declined monitoring consent must keep monitoring off.
+        Handle loading, validation, errors, retries and
+        interrupted onboarding.
+
+    # Privacy workflows
+    - path: "src/features/privacy/**"
+      instructions: |
+        Verify consent withdrawal, local export, local reset,
+        profile correction/deletion and adult cloud requests.
+
+        Require confirmation for destructive operations.
+        Stop active monitoring when consent is withdrawn.
+
+        Keep local data management separate from adult
+        cloud privacy requests.
+
+        Never report deletion or export completion before
+        processing succeeds.
+
+    # Break experience
+    - path: "src/features/break/**"
+      instructions: |
+        Acknowledging a break must not reset or modify usage.
+        Preserve essential app access.
+        Require guardian authorization for protected overrides.
+        Match the approved Android release scope.
+        Do not claim unsupported restriction capabilities.
+
+    # Domain and business rules
+    - path: "src/domain/**"
+      instructions: |
+        Keep business rules pure and independently testable.
+        Avoid direct UI, database or network dependencies.
+
+        Validate budgets, consent and profile rules.
+        Check midnight rollover, timezone changes,
+        profile switching and selection changes.
+
+        Deduplicate usage intervals and 80% reminders.
+        Expire guardian overrides at local midnight.
+        Preserve historical usage when policies change.
+
+        Treat missing monitoring intervals as incomplete.
+        Prefer deterministic clocks and synthetic events
+        in automated tests.
+
+    # Service layer
+    - path: "src/services/**"
+      instructions: |
+        Preserve typed service interfaces.
+        Keep AdultAccountGateway separate from DeviceMonitoring.
+
+        Isolate cloud access, native monitoring and persistence.
+        Handle offline operation and stable error states.
+        Avoid direct service implementation dependencies
+        inside presentational components.
+
+        Prevent local child/device data from entering
+        cloud payloads, analytics or logs.
+
+        Keep privileged secrets server-side.
+        Maintain compatibility with generated database types.
+
+    # Theme
+    - path: "src/theme/**"
+      instructions: |
+        Use shared semantic design tokens.
+        Preserve sage light, evening dark and system appearance.
+
+        Follow the approved spacing scale:
+        4, 8, 12, 16, 24, 32 and 48.
+
+        Follow the approved typography scale:
+        12, 14, 16, 24 and 40.
+
+        Preserve 14 dp control radii and 24 dp card radii.
+        Avoid unnecessary hardcoded colors, spacing and typography.
+
+    # Native Android modules
+    - path: "modules/**"
+      instructions: |
+        Review native Android code for security, lifecycle,
+        concurrency, permissions and platform compatibility.
+
+        Implement only capabilities approved by the
+        Android capability spike.
+
+        Verify permission revocation, screen-off behavior,
+        process interruption, restart and background limitations.
+
+        Do not assume uninterrupted monitoring across
+        Android versions and manufacturers.
+
+        Keep essential apps and emergency access available.
+        Enforce guardian authorization at mutation time.
+        Protect credentials using platform-protected storage.
+
+        Keep monitoring and child/device data local.
+        Verify transactional persistence, migrations,
+        deduplication and the 30-day aggregate policy.
+
+        Check consent withdrawal, local midnight,
+        profile changes and timezone changes.
+
+    # PostgreSQL migrations
+    - path: "supabase/migrations/**"
+      instructions: |
+        Permit only approved adult cloud records.
+        Enable Row Level Security on exposed tables.
+        Restrict grants according to least privilege.
+
+        Verify ownership using authenticated identity
+        and auth.uid().
+
+        Prevent anonymous and cross-account access
+        to sensitive records.
+
+        Keep privileged writes behind authorized
+        server-side operations.
+
+        Review constraints, indexes, migration ordering,
+        retention and deletion relationships.
+
+        Review SECURITY DEFINER functions for unsafe
+        search paths and missing authorization.
+
+        Flag destructive or irreversible migrations.
+        Require relevant database security tests.
+
+        Never recommend destructive resets against
+        hosted environments.
+
+    # Supabase Edge Functions
+    - path: "supabase/functions/**"
+      instructions: |
+        Verify authenticated adult identity and ownership.
+        Never trust client-supplied ownership identifiers.
+
+        Validate inputs and enforce appropriate rate limits.
+        Keep service-role credentials server-side.
+
+        Require idempotent privacy export and deletion jobs.
+        Handle replay, expiration, retries and partial failures.
+        Validate allowed request status transitions.
+
+        Keep export downloads private and expiring.
+        Report completion only after successful processing.
+
+        Prevent sensitive information from entering logs.
+        Apply abuse controls to signed-out privacy endpoints.
+
+    # Database security tests
+    - path: "supabase/tests/**"
+      instructions: |
+        Verify anonymous, owner, other-user and
+        privileged service access.
+
+        Test both permitted and denied database operations.
+        Cover RLS, grants, constraints and cross-account isolation.
+
+        Test sensitive writes, idempotency and failure cases.
+        Use synthetic adult-only test records.
+        Keep tests isolated from production environments.
+
+    # Database seed data
+    - path: "supabase/seed.sql"
+      instructions: |
+        Use fictional adult-only records.
+        Never include real credentials, child profiles,
+        app inventories, budgets or device usage.
+        Keep seed execution restricted to local development.
+
+    # Supabase configuration
+    - path: "supabase/config.toml"
+      instructions: |
+        Review authentication settings, exact redirect URLs,
+        email verification and environment isolation.
+
+        Prevent unsafe production defaults.
+        Never expose privileged credentials.
+        Preserve separate local, staging and
+        production configurations.
+
+    # Design system
+    - path: "design-system/**"
+      instructions: |
+        Preserve the shared semantic design system.
+        Check token consistency, typography, accessibility,
+        light/dark appearance and component patterns.
+
+        Use existing design references.
+        Avoid unnecessary duplicate tokens.
+
+    # Interactive mockup
+    - path: "mockup/**"
+      instructions: |
+        Preserve approved design and interaction references.
+        Review consistency with documented Guardia workflows.
+        Do not require production-native behavior from mockups.
+        Flag changes that contradict approved product requirements.
+
+    # GitHub Actions
+    - path: ".github/workflows/**"
+      instructions: |
+        Review workflow permissions and secret handling.
+        Use least-privilege GitHub token permissions.
+
+        Check dependency installation and reproducibility.
+        Preserve lint, typecheck and relevant automated tests.
+
+        Require database security checks for relevant changes.
+        Prevent unauthorized production deployments.
+        Never expose credentials in workflow logs.
+
+    # Dependencies
+    - path: "package.json"
+      instructions: |
+        Verify dependency compatibility with Expo SDK 57.
+        Flag unnecessary dependencies and unsafe scripts.
+        Preserve reproducible npm installations.
+        Do not recommend major SDK upgrades without approval.
+
+    # Dependency lockfile
+    - path: "package-lock.json"
+      instructions: |
+        Check consistency with package.json.
+        Flag unexpected dependency changes and security risks.
+        Avoid unnecessary lockfile churn.
+
+    # Expo configuration
+    - path: "app.json"
+      instructions: |
+        Verify Android permissions, application identifiers,
+        deep-link schemes and Expo plugin configuration.
+
+        Preserve Continuous Native Generation.
+        Flag unnecessary sensitive permissions.
+        Keep privileged credentials out of application config.
+
+    - path: "app.config.*"
+      instructions: |
+        Verify environment isolation, native plugin configuration,
+        permissions and application identifiers.
+
+        Never expose privileged secrets through client
+        configuration or EXPO_PUBLIC variables.
+
+        Preserve Expo SDK compatibility and
+        Continuous Native Generation.
+
+    # EAS build configuration
+    - path: "eas.json"
+      instructions: |
+        Verify development, preview and production build profiles.
+        Keep staging and production configuration separate.
+        Preserve Android development-client support.
+        Require explicit approval for production submission.
+
+    # Environment variable examples
+    - path: "**/.env.example"
+      instructions: |
+        Include placeholders only.
+        Never include real credentials.
+        Clearly distinguish public client configuration
+        from privileged server-side secrets.
+
+    # Automated tests
+    - path: "**/*.test.*"
+      instructions: |
+        Prefer deterministic and isolated tests.
+        Cover security-sensitive behavior and regression cases.
+        Use synthetic data and meaningful assertions.
+        Test failure states and edge cases.
+        Do not rely on production services.
+
+    - path: "**/*.spec.*"
+      instructions: |
+        Verify meaningful assertions and edge-case coverage.
+        Avoid flaky timing and external service dependencies.
+        Cover failure states as well as successful behavior.
+
+    # Project documentation
+    - path: "**/*.md"
+      instructions: |
+        Verify documentation against actual implementation.
+        Do not claim tests or physical-device checks passed
+        without supporting evidence.
+
+        Preserve documented architecture and milestone scope.
+        Flag outdated setup commands and unsafe deployment steps.
+        Distinguish confirmed behavior from open decisions.
+
+# CodeRabbit chat
+chat:
+  auto_reply: true
+
+# Repository-specific knowledge
+knowledge_base:
+  opt_out: false
+
+  learnings:
+    scope: "local"
+
+  issues:
+    scope: "local"
+
+  pull_requests:
+    scope: "local"
