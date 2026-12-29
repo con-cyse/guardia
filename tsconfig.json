@@ -11,6 +11,7 @@
       ]
     }
   },
+  "exclude": ["node_modules", "design-system"],
   "include": [
     "**/*.ts",
     "**/*.tsx",
