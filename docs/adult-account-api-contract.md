@@ -31,16 +31,16 @@ For account deletion, the service must return the terminal `completed` snapshot 
 
 - Normalize email for account lookup and validate format before submission. Password validation follows Supabase Auth policy; never put passwords in diagnostics.
 - Accept only known legal document keys and versions. The server stamps `acceptedAt` in UTC; clients do not supply the owner or acceptance timestamp.
-- Accept only the three v1 support topic codes defined in the TypeScript file. No support message body or attachment is sent.
+- Accept only the four v1 support topic codes defined in the TypeScript file. No support message body or attachment is sent.
 - Privacy request IDs and ownership are generated/derived server-side. No operation accepts an `accountId`, `ownerId`, profile ID, package name, budget, or usage value as authority or request content.
 - Server access checks use the authenticated adult identity. Database RLS and server-only processing must enforce the same ownership rule.
 
 ## Idempotency and retries
 
-- Generate one random idempotency key for each adult export, deletion, or support action. Persist/reuse that same key for retries of that action; generate a new key for a new user action.
-- The server scopes the key to the authenticated adult and operation payload. Repeating the same key and payload returns the original request ID/state. Reusing a key for a different operation/payload returns `IDEMPOTENCY_CONFLICT`.
-- Retry only `NETWORK_UNAVAILABLE`, `RATE_LIMITED` after `retryAfterSeconds`, and `SERVICE_UNAVAILABLE`. Reuse the original idempotency key.
-- Do not automatically retry `AUTH_REQUIRED`, `EMAIL_NOT_VERIFIED`, `INVALID_INPUT`, `NOT_FOUND`, `IDEMPOTENCY_CONFLICT`, or `UNEXPECTED`. Route the user to sign-in/verification, correct input, or show a safe failure as appropriate.
+- Generate one random idempotency key for each adult export, deletion, or support action. The server scopes it to the authenticated adult and operation payload and guarantees replay of the original request ID/state for 30 days from first receipt. A retry immediately before the 30-day expiry returns the original request; a retry at or after expiry returns `IDEMPOTENCY_KEY_EXPIRED` and never creates a new request. Reusing a key for a different operation or payload during the retention period returns `IDEMPOTENCY_CONFLICT`.
+- Persist the key with the original minimal adult request intent and its creation time. Reuse it unchanged for retries within 30 days. If a persisted intent has expired, mark it expired and show a safe message; do not silently generate a replacement key or submit a new request. A new key is allowed only after the adult explicitly starts a new action. The server retains only the minimal key fingerprint/expiry metadata needed to reject expired-key replays after request replay data expires.
+- Retry only `NETWORK_UNAVAILABLE`, `RATE_LIMITED` after `retryAfterSeconds`, and `SERVICE_UNAVAILABLE`. If `RATE_LIMITED` has no `retryAfterSeconds`, do not automatically retry; show a safe rate-limit failure and allow an explicit user retry with the same key if it remains within the 30-day period.
+- Do not automatically retry `AUTH_REQUIRED`, `EMAIL_NOT_VERIFIED`, `INVALID_INPUT`, `NOT_FOUND`, `IDEMPOTENCY_CONFLICT`, `IDEMPOTENCY_KEY_EXPIRED`, or `UNEXPECTED`. Route the user to sign-in/verification, correct input, or show a safe failure as appropriate.
 - If a request cannot reach the server, show an unavailable/pending state and do not claim the server accepted it. If the app retains an idempotency key to resume the attempt, store only the minimal adult request intent, never local household data.
 
 ## Stable error contract

@@ -10,6 +10,7 @@ export type AccountApiErrorCode =
   | 'NOT_FOUND'
   | 'RATE_LIMITED'
   | 'IDEMPOTENCY_CONFLICT'
+  | 'IDEMPOTENCY_KEY_EXPIRED'
   | 'NETWORK_UNAVAILABLE'
   | 'SERVICE_UNAVAILABLE'
   | 'UNEXPECTED';
@@ -135,7 +136,7 @@ export type PrivacyRequestSnapshot =
     });
 
 export interface IdempotentRequestInput {
-  /** Generate once per user action and reuse unchanged on every retry. */
+  /** Generate once per user action and reuse unchanged for at most 30 days. */
   idempotencyKey: string;
 }
 
@@ -147,7 +148,13 @@ export interface CreateSupportRequestInput extends IdempotentRequestInput {
 export interface AdultAccountGatewayV1 {
   getSession(): Promise<AccountResult<AdultSessionView>>;
   signUp(input: SignUpInput): Promise<AccountResult<SignUpResult>>;
-  signIn(input: SignInInput): Promise<AccountResult<AdultSessionView>>;
+  signIn(
+    input: SignInInput,
+  ): Promise<
+    AccountResult<
+      Extract<AdultSessionView, { state: 'verification_required' | 'authenticated' }>
+    >
+  >;
   resendEmailVerification(email: string): Promise<AccountResult<{ accepted: true }>>;
   requestPasswordRecovery(input: RequestPasswordRecoveryInput): Promise<AccountResult<{ accepted: true }>>;
   completePasswordRecovery(input: CompletePasswordRecoveryInput): Promise<AccountResult<{ passwordUpdated: true }>>;
