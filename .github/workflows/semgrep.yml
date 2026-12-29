@@ -29,4 +29,4 @@ jobs:
       - name: Report baseline findings
         run: |
           semgrep --version
-          semgrep scan --config auto --metrics=off --strict --verbose
+          semgrep scan --config p/default --metrics=off --strict --verbose
