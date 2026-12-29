@@ -1,28 +1,26 @@
-## Related issue
+## Summary
 
-<!-- Link the issue this pull request addresses. -->
+<!-- Describe what this PR does and why. -->
 
-## Acceptance criteria
+## Changes
 
-- [ ] The linked issue's acceptance criteria are met.
-- [ ] Scope and known limitations are recorded below.
+-
 
 ## Verification
 
 - [ ] `npm run lint`
 - [ ] `npm run typecheck`
-- [ ] Relevant tests or checks (name them below, or explain why none apply)
+- [ ] `git diff --check`
 
-Additional checks and results:
+<!-- Add other relevant tests or verification results. -->
 
-## Android device evidence
+## Checklist
 
-<!-- For native, permission, background, or release changes: include device, Android version, build/commit, and result. -->
+- [ ] Conventional Commit format used
+- [ ] No secrets or real personal data committed
+- [ ] Tests added/updated, if applicable
+- [ ] All applicable acceptance criteria satisfied
 
-## Security and privacy
+## Related Issue
 
-- [ ] No secrets or credentials were added to the repository.
-- [ ] Changes preserve the documented privacy boundary.
-- [ ] Any data or permission changes and their test evidence are described below.
-
-## Known limitations and follow-up
+Closes #<!-- Issue number -->
