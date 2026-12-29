@@ -13,5 +13,5 @@ function BreakIdea(p) {
 }
 function DailyRhythm(p) {
     const used = p.used, remaining = Math.max(0, p.budget - used), pct = p.budget ? Math.min(100, used / p.budget * 100) : 100;
-    return `<section class="card"><h2>Your daily rhythm</h2><div class="row">${icon('apps')}<div class="grow"><h3>${p.selected.length} selected apps</h3><small>One shared daily budget</small></div></div><div class="row">${icon('shield')}<div class="grow"><h3>Essentials stay available</h3><small>Phone, launcher, Settings & Guardia</small></div></div><div class="actions">${btn(p.paused ? 'Resume tracking' : 'Pause tracking', 'pause', 'secondary')}</div>${p.override ? '<p class="legal" style="margin-top:12px">Override active until midnight.</p>' : ''}</section>`;
+    return `<section class="card"><h2>Your daily rhythm</h2><div class="row">${icon('apps')}<div class="grow"><h3>${p.selected.length} selected apps</h3><small>One shared daily budget</small></div></div><div class="row">${icon('shield')}<div class="grow"><h3>Essentials stay available</h3><small>Phone, launcher, Settings &amp; Guardia</small></div></div><div class="actions">${btn(p.paused ? 'Resume tracking' : 'Pause tracking', 'pause', 'secondary')}</div>${p.override ? '<p class="legal" style="margin-top:12px">Override active until midnight.</p>' : ''}</section>`;
 }
