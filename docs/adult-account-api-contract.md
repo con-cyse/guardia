@@ -121,6 +121,8 @@ The examples are illustrative; credential placeholders are not real values and m
 
 ## Frontend and backend review
 
+See the [Issue #10 freeze record](adult-account-contract-freeze.md) for the reviewed baseline, change process, and parallel implementation handoff.
+
 - **Frontend:** can represent verification-required auth, safe session state, pending/processing/completed/failed privacy requests, expired export links, field validation, and retry guidance without handling provider tokens.
 - **Backend:** can implement verified adult ownership, the allowlisted receipt/request fields, RLS, fixed support topics, idempotency, and server-confirmed deletion/export completion.
 - This is a single-developer project; the review is internal against the frontend/backend plans. The API shapes are versioned so later changes can be reviewed as a new contract version instead of silently changing v1.
