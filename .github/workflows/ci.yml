@@ -1,12 +1,23 @@
 name: CI
 
 on:
-  pull_request:
-    branches:
-      - main
   push:
     branches:
       - main
+      - develop
+      - feature/backend
+      - feature/frontend
+      - feature/integration
+      - feature/contract-mock
+
+  pull_request:
+    branches:
+      - main
+      - develop
+      - feature/backend
+      - feature/frontend
+      - feature/integration
+      - feature/contract-mock
 
 permissions:
   contents: read
