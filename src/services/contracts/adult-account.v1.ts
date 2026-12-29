@@ -102,6 +102,12 @@ export type PrivacyRequestFailureCode =
   | 'EXPORT_UNAVAILABLE'
   | 'PROCESSING_FAILED';
 
+/** Minimal deletion status returned through the original idempotency-key capability. */
+export type DeletionCompletionStatus =
+  | { status: 'queued' | 'processing' }
+  | { status: 'completed'; completedAt: IsoDateTime }
+  | { status: 'failed'; failureCode: PrivacyRequestFailureCode };
+
 export interface ExpiringExportDownload {
   url: string;
   expiresAt: IsoDateTime;
@@ -165,6 +171,10 @@ export interface AdultAccountGatewayV1 {
 
   createExportRequest(input: IdempotentRequestInput): Promise<AccountResult<PrivacyRequestSnapshot>>;
   createDeletionRequest(input: IdempotentRequestInput): Promise<AccountResult<PrivacyRequestSnapshot>>;
+  /** Completion-only lookup; the original deletion idempotency key authorizes this without a session. */
+  getDeletionCompletion(
+    input: IdempotentRequestInput,
+  ): Promise<AccountResult<DeletionCompletionStatus>>;
   createSupportRequest(input: CreateSupportRequestInput): Promise<AccountResult<PrivacyRequestSnapshot>>;
   getPrivacyRequestStatus(requestId: string): Promise<AccountResult<PrivacyRequestSnapshot>>;
   listPrivacyRequests(): Promise<AccountResult<readonly PrivacyRequestSnapshot[]>>;
