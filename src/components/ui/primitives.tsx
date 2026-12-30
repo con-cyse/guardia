@@ -78,6 +78,18 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   </View>;
 }
 
+export function ProgressBar({ label, value, maximum, valueText }: {
+  label: string; value: number; maximum: number; valueText: string;
+}) {
+  const colors = useTheme();
+  const boundedValue = Math.max(0, Math.min(value, maximum));
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
+    accessibilityValue={{ min: 0, max: maximum, now: boundedValue, text: valueText }}
+    style={[styles.progressTrack, { backgroundColor: colors.track }]}>
+    <View style={[styles.progressFill, { width: `${maximum ? boundedValue / maximum * 100 : 0}%`, backgroundColor: colors.primary }]} />
+  </View>;
+}
+
 function useTone(tone: Tone) {
   const colors = useTheme();
   return tone === 'info' ? [colors.primarySoft, colors.primary] : [colors[`${tone}Soft`], colors[tone]];
@@ -180,6 +192,8 @@ const styles = StyleSheet.create({
   badge: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: radius.pill, paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs, fontSize: type.caption.size, lineHeight: type.caption.lineHeight, fontWeight: weight.semibold },
   banner: { borderRadius: radius.control, padding: spacing.md },
+  progressTrack: { height: 10, borderRadius: radius.pill, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: radius.pill },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touchTarget,
     borderWidth: 2, borderRadius: radius.control, padding: spacing.md },
   rowText: { flex: 1 },
