@@ -33,6 +33,7 @@
     "@types/react": "~19.2.2",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.2",
+    "supabase": "^3.8.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -41,7 +42,14 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "db:start": "supabase start -x logflare,vector,realtime,imgproxy",
+    "db:start:full": "supabase start",
+    "db:stop": "supabase stop",
+    "db:status": "supabase status",
+    "db:reset": "supabase db reset --local",
+    "db:test": "supabase test db",
+    "docker:stats": "docker stats --no-stream"
   },
   "private": true
 }
