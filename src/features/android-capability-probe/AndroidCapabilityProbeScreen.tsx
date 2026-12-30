@@ -70,11 +70,13 @@ export function AndroidCapabilityProbeScreen() {
   const colors = {
     background: theme.background,
     text: theme.text,
-    card: theme.background === '#ffffff' ? '#f3f5f4' : '#1c252b',
-    muted: theme.background === '#ffffff' ? '#52605b' : '#b8c2c6',
-    line: theme.background === '#ffffff' ? '#d9e0dc' : '#34424a',
-    accent: '#236b52',
-    warning: '#9a5c00',
+    card: theme.surface,
+    muted: theme.muted,
+    line: theme.border,
+    accent: theme.primary,
+    onAccent: theme.onPrimary,
+    success: theme.success,
+    warning: theme.warning,
   };
 
   const renderApp = ({ item }: { item: VisibleAndroidApp }) => {
@@ -136,6 +138,8 @@ export function AndroidCapabilityProbeScreen() {
         mutedColor={colors.muted}
         lineColor={colors.line}
         accentColor={colors.accent}
+        onAccentColor={colors.onAccent}
+        successColor={colors.success}
         warningColor={colors.warning}
       />
 
@@ -151,7 +155,7 @@ export function AndroidCapabilityProbeScreen() {
 
       <View style={[styles.card, { backgroundColor: colors.card }]}>
         <Text style={[styles.cardTitle, { color: colors.text }]}>Usage access</Text>
-        <Text style={[styles.body, { color: accessGranted ? colors.accent : colors.warning }]}>
+        <Text style={[styles.body, { color: accessGranted ? colors.success : colors.warning }]}>
           {isAvailable
             ? accessGranted
               ? 'Granted'
@@ -166,7 +170,7 @@ export function AndroidCapabilityProbeScreen() {
             onPress={openUsageAccessSettings}
             style={[styles.button, { backgroundColor: colors.accent, opacity: isAvailable ? 1 : 0.55 }]}
           >
-            <Text style={styles.buttonText}>Open Usage Access settings</Text>
+            <Text style={[styles.buttonText, { color: colors.onAccent }]}>Open Usage Access settings</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"

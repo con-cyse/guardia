@@ -1,5 +1,5 @@
-import { AndroidCapabilityProbeScreen } from '@/features/android-capability-probe/AndroidCapabilityProbeScreen';
+import { FoundationScreen } from '@/features/foundation/FoundationScreen';
 
 export default function HomeScreen() {
-  return <AndroidCapabilityProbeScreen />;
+  return <FoundationScreen />;
 }

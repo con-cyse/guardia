@@ -1,10 +1,4 @@
-export const Colors = {
-  light: {
-    text: '#111827',
-    background: '#ffffff',
-  },
-  dark: {
-    text: '#f9fafb',
-    background: '#111827',
-  },
-} as const;
+import { foundations, themes } from '../../design-system/src/tokens';
+
+export const Colors = themes;
+export const { spacing, radius, type, weight, touchTarget } = foundations;
