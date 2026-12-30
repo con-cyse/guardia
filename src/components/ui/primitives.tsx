@@ -9,13 +9,16 @@ import { radius, spacing, touchTarget, type, weight } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type Tone = 'info' | 'success' | 'warning' | 'danger';
-type FocusTarget = ComponentRef<typeof View> | ComponentRef<typeof Text>;
 export type ControlRef = ComponentRef<typeof View>;
 
-function focus(target: FocusTarget | null) {
+function focus(target: ControlRef | null) {
   if (!target) return;
   if (Platform.OS === 'web') target.focus();
-  else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+  else if (Platform.OS === 'android') {
+    target.focus();
+    // TalkBack tracks accessibility focus separately from keyboard focus.
+    AccessibilityInfo.sendAccessibilityEvent(target, 'viewHoverEnter');
+  } else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
 }
 
 export function UiText({ children, variant = 'body', muted = false }: {
@@ -87,9 +90,9 @@ export function Badge({ label, tone = 'info' }: { label: string; tone?: Tone }) 
 function Announcement({ message, tone }: { message: string; tone: Tone }) {
   const [, color] = useTone(tone);
   useEffect(() => {
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+    if (Platform.OS !== 'web') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
-  return <Text accessibilityLiveRegion="polite" style={[styles.body, { color }]}>{message}</Text>;
+  return <Text aria-live={Platform.OS === 'web' ? 'polite' : undefined} style={[styles.body, { color }]}>{message}</Text>;
 }
 
 export function Banner({ message, tone = 'info' }: { message: string; tone?: Tone }) {
@@ -119,33 +122,43 @@ export function Dialog({ visible, title, children, onClose, returnFocusRef }: {
   visible: boolean; title: string; children: ReactNode; onClose: () => void;
   returnFocusRef: { readonly current: ControlRef | null };
 }) {
-  const heading = useRef<ComponentRef<typeof Text>>(null);
+  const heading = useRef<ControlRef>(null);
   const wasVisible = useRef(false);
+  const pendingFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (visible) {
       wasVisible.current = true;
+      if (Platform.OS === 'android') {
+        pendingFocus.current = setTimeout(() => focus(heading.current), 350);
+      }
     } else if (wasVisible.current && Platform.OS !== 'ios') {
       wasVisible.current = false;
-      const frame = requestAnimationFrame(() => focus(returnFocusRef.current));
-      return () => cancelAnimationFrame(frame);
+      // Android switches accessibility windows after the visibility update.
+      pendingFocus.current = setTimeout(() => focus(returnFocusRef.current), Platform.OS === 'android' ? 250 : 0);
     }
+    return () => clearTimeout(pendingFocus.current);
   }, [visible, returnFocusRef]);
 
   const colors = useTheme();
   return <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}
-    onShow={() => focus(heading.current)}
+    onShow={() => {
+      if (Platform.OS === 'android') return;
+      focus(heading.current);
+    }}
     onDismiss={() => { if (Platform.OS === 'ios') { wasVisible.current = false; focus(returnFocusRef.current); } }}>
     <SafeAreaView style={styles.overlay}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.dialogContainer}>
         <ScrollView contentContainerStyle={styles.dialogScroll} keyboardShouldPersistTaps="handled">
           <View accessibilityViewIsModal aria-modal accessibilityRole={Platform.OS === 'web' ? undefined : 'none'}
-            role={Platform.OS === 'web' ? 'dialog' : undefined} aria-label={title}
+            role={Platform.OS === 'web' ? 'dialog' : undefined} aria-label={Platform.OS === 'web' ? title : undefined}
             style={[styles.card, styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text ref={heading} accessible accessibilityRole="header" tabIndex={Platform.OS === 'web' ? -1 : undefined}
-              style={{ color: colors.text, fontSize: type.title.size, lineHeight: type.title.lineHeight, fontWeight: weight.semibold }}>
-              {title}
-            </Text>
+            <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={title}
+              focusable={Platform.OS === 'android'} tabIndex={Platform.OS === 'web' ? -1 : undefined}>
+              <Text style={{ color: colors.text, fontSize: type.title.size, lineHeight: type.title.lineHeight, fontWeight: weight.semibold }}>
+                {title}
+              </Text>
+            </View>
             {children}
             <Button label="Close" variant="secondary" onPress={onClose} />
           </View>
