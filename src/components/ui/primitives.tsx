@@ -43,7 +43,8 @@ export function Button({ label, onPress, disabled = false, variant = 'primary', 
   return <Pressable ref={controlRef} accessibilityRole="button" accessibilityState={{ disabled, selected }}
     disabled={disabled} onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={({ pressed }) => [styles.control, { backgroundColor: background,
-      borderColor: focused ? colors.focus : colors.border, opacity: disabled ? 0.55 : pressed ? 0.8 : 1 },
+      borderColor: focused ? colors.focus : selected ? colors.primary : colors.border,
+      borderWidth: selected ? 3 : 2, opacity: disabled ? 0.55 : pressed ? 0.8 : 1 },
     focused && { outlineColor: colors.focus, outlineWidth: 2 }]}>
     <Text style={[styles.label, { color: foreground, textAlign: 'center' }]}>{label}</Text>
   </Pressable>;

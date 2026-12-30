@@ -23,6 +23,8 @@ type Props = {
   mutedColor: string;
   lineColor: string;
   accentColor: string;
+  onAccentColor: string;
+  successColor: string;
   warningColor: string;
 };
 
@@ -32,6 +34,8 @@ export function NotificationAssessmentCard({
   mutedColor,
   lineColor,
   accentColor,
+  onAccentColor,
+  successColor,
   warningColor,
 }: Props) {
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
@@ -167,7 +171,7 @@ export function NotificationAssessmentCard({
       <Text style={[styles.body, { color: mutedColor }]}>
         Check local reminder delivery while Guardia is open and in the background. This probe does not use push notifications.
       </Text>
-      <Text style={[styles.status, { color: permission?.granted ? accentColor : warningColor }]}>
+      <Text style={[styles.status, { color: permission?.granted ? successColor : warningColor }]}>
         Notification permission: {permissionLabel}
       </Text>
       <Text style={[styles.status, { color: channelBlocked ? warningColor : mutedColor }]}>
@@ -190,7 +194,7 @@ export function NotificationAssessmentCard({
           onPress={() => void requestPermission()}
           style={[styles.button, { backgroundColor: accentColor }]}
         >
-          <Text style={styles.buttonText}>Request notification permission</Text>
+          <Text style={[styles.buttonText, { color: onAccentColor }]}>Request notification permission</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -228,7 +232,7 @@ export function NotificationAssessmentCard({
               onPress={() => setShowBreakPreview(false)}
               style={[styles.button, { backgroundColor: accentColor }]}
             >
-              <Text style={styles.buttonText}>Acknowledge break</Text>
+              <Text style={[styles.buttonText, { color: onAccentColor }]}>Acknowledge break</Text>
             </Pressable>
           </View>
         ) : null}
