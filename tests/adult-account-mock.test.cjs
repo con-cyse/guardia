@@ -83,3 +83,41 @@ test('deletion completion is available by its key after session invalidation and
   mock.advanceTime(30 * 24 * 60 * 60 * 1000);
   assert.equal(code(await gateway.getDeletionCompletion(request)), 'NOT_FOUND');
 });
+
+test('replay expires at 30 days without creating a duplicate request', async () => {
+  const mock = createMockAdultAccount();
+  const { gateway } = mock;
+  const replayWindow = 30 * 24 * 60 * 60 * 1000;
+  value(await gateway.signIn(credentials));
+  const queued = value(await gateway.createExportRequest(request));
+  mock.advanceTime(replayWindow - 1);
+  value(await gateway.signIn(credentials));
+  assert.deepEqual(value(await gateway.createExportRequest(request)), queued);
+  mock.advanceTime(1);
+  assert.equal(code(await gateway.createExportRequest(request)), 'IDEMPOTENCY_KEY_EXPIRED');
+  assert.deepEqual(value(await gateway.listPrivacyRequests()), [queued]);
+});
+
+test('failed deletion remains distinguishable from pending and completed', async () => {
+  const mock = createMockAdultAccount();
+  const { gateway } = mock;
+  value(await gateway.signIn(credentials));
+  value(await gateway.createDeletionRequest(request));
+  mock.settleRequest(request.idempotencyKey, 'failed');
+  assert.deepEqual(value(await gateway.getDeletionCompletion(request)), {
+    status: 'failed',
+    failureCode: 'PROCESSING_FAILED',
+  });
+  assert.equal(value(await gateway.getSession()).state, 'authenticated');
+});
+
+test('production configuration rejects the mock adapter', () => {
+  const previous = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    assert.throws(createMockAdultAccount, /only in development and tests/);
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
