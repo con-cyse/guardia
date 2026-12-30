@@ -70,11 +70,11 @@ export function AndroidCapabilityProbeScreen() {
   const colors = {
     background: theme.background,
     text: theme.text,
-    card: theme.background === '#ffffff' ? '#f3f5f4' : '#1c252b',
-    muted: theme.background === '#ffffff' ? '#52605b' : '#b8c2c6',
-    line: theme.background === '#ffffff' ? '#d9e0dc' : '#34424a',
-    accent: '#236b52',
-    warning: '#9a5c00',
+    card: theme.surface,
+    muted: theme.muted,
+    line: theme.border,
+    accent: theme.success,
+    warning: theme.warning,
   };
 
   const renderApp = ({ item }: { item: VisibleAndroidApp }) => {
