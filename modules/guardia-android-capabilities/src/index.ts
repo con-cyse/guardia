@@ -35,9 +35,9 @@ type GuardiaAndroidCapabilitiesNative = {
   openUsageAccessSettings(): void;
   getVisibleApps(): Promise<VisibleAndroidApp[]>;
   getContinuityReport(packageName: string): Promise<ContinuityReport>;
-  hasGuardianPin(): boolean;
-  setGuardianPin(currentPin: string | null, pin: string): Promise<void>;
-  verifyGuardianPin(pin: string): Promise<boolean>;
+  hasGuardianPin?(): boolean;
+  setGuardianPin?(currentPin: string | null, pin: string): Promise<void>;
+  verifyGuardianPin?(pin: string): Promise<boolean>;
 };
 
 const nativeModule = requireOptionalNativeModule<GuardiaAndroidCapabilitiesNative>(
@@ -45,19 +45,25 @@ const nativeModule = requireOptionalNativeModule<GuardiaAndroidCapabilitiesNativ
 );
 
 export const isAvailable = nativeModule !== null;
-export const isGuardianAuthorizationAvailable = nativeModule !== null;
+export const isGuardianAuthorizationAvailable = nativeModule !== null &&
+  typeof nativeModule.hasGuardianPin === 'function' &&
+  typeof nativeModule.setGuardianPin === 'function' &&
+  typeof nativeModule.verifyGuardianPin === 'function';
 
 export function hasGuardianPin(): boolean {
-  return nativeModule?.hasGuardianPin() ?? false;
+  return isGuardianAuthorizationAvailable && nativeModule?.hasGuardianPin?.() === true;
 }
 
 export async function setGuardianPin(currentPin: string | null, pin: string): Promise<void> {
-  if (!nativeModule) throw new Error('Secure guardian authorization is unavailable.');
+  if (!nativeModule?.setGuardianPin || !isGuardianAuthorizationAvailable) {
+    throw new Error('Secure guardian authorization is unavailable.');
+  }
   await nativeModule.setGuardianPin(currentPin, pin);
 }
 
 export async function verifyGuardianPin(pin: string): Promise<boolean> {
-  return (await nativeModule?.verifyGuardianPin(pin)) ?? false;
+  return isGuardianAuthorizationAvailable && nativeModule?.verifyGuardianPin
+    ? await nativeModule.verifyGuardianPin(pin) : false;
 }
 
 export function hasUsageAccess(): boolean {
