@@ -80,9 +80,8 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     }
   }
 
-  private fun hasGuardianPin(): Boolean = try {
-    decryptGuardianRecord() != null
-  } catch (_: Exception) { false }
+  private fun hasGuardianPin(): Boolean =
+    context.getSharedPreferences("guardia_guardian", Context.MODE_PRIVATE).contains("pin")
 
   @Synchronized
   private fun setGuardianPin(currentPin: String?, pin: String) {
