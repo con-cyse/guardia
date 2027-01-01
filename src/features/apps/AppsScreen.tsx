@@ -105,7 +105,7 @@ export default function AppsScreen() {
       <UiText variant="caption" muted>0–1440 minutes. Zero means no time is allowed for selected apps today. Essential apps stay available.</UiText>
       <UiText variant="caption" muted>Changing the app selection or budget does not reset today’s recorded usage.</UiText>
       <Button label="Review and save" onPress={() => { setMessage(''); setAuthorize(true); }} disabled={!budgetValid || !changed} controlRef={saveRef} />
-      {message ? <Banner message={message} tone="success" /> : null}
+      {message ? <Banner message={message} tone={message.startsWith('Changes saved.') ? 'success' : 'danger'} /> : null}
     </Card>
 
     <Dialog visible={authorize} title="Guardian authorization required" onClose={() => setAuthorize(false)} returnFocusRef={saveRef}>
