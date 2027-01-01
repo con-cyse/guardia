@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ThemeContext, type ThemePreference } from '@/hooks/use-theme';
+import { AppBudgetProvider } from '@/features/apps/AppBudgetContext';
+import { GuardianPinProvider } from '@/features/guardian/GuardianPinContext';
 
 export default function RootLayout() {
   const system = useColorScheme();
@@ -17,10 +19,14 @@ export default function RootLayout() {
 
   return (
     <ThemeContext.Provider value={{ scheme, preference, setPreference }}>
-      <ThemeProvider value={theme}>
-        <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
-        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      </ThemeProvider>
+      <AppBudgetProvider>
+        <GuardianPinProvider>
+          <ThemeProvider value={theme}>
+            <Stack screenOptions={{ headerShown: false, animation: 'none' }} />
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          </ThemeProvider>
+        </GuardianPinProvider>
+      </AppBudgetProvider>
     </ThemeContext.Provider>
   );
 }

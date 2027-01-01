@@ -9,6 +9,7 @@ import {
   UsageBreakdownCard,
 } from '@/features/today/components/DashboardCards';
 import { dashboardFixtures, fixtureTime, type DashboardFixtureName } from '@/features/scenarios/ui-fixtures';
+import { useAppBudget } from '@/features/apps/AppBudgetContext';
 
 const statusLabels: Record<DashboardFixtureName, string> = {
   normal: 'Monitoring is on', warning: 'Monitoring is on', exhausted: 'Monitoring is on',
@@ -34,11 +35,13 @@ function formatReset() {
 
 export default function TodayScreen() {
   const router = useRouter();
+  const appBudget = useAppBudget();
   const [fixtureName, setFixtureName] = useState<DashboardFixtureName>('normal');
   const fixture = dashboardFixtures[fixtureName];
-  const empty = fixtureName === 'empty';
+  const showingScenario = __DEV__ && fixtureName !== 'normal';
+  const empty = fixtureName === 'empty' || (!showingScenario && appBudget.selectedPackages.length === 0);
   const uncertain = fixtureName === 'incomplete' || fixtureName === 'accessInterrupted' || fixtureName === 'paused';
-  const budget = 'budget' in fixture ? fixture.budget : 120;
+  const budget = showingScenario && 'budget' in fixture ? fixture.budget : appBudget.dailyMinutes;
   const used = 'used' in fixture ? fixture.used : 'confirmedUsed' in fixture ? fixture.confirmedUsed : 0;
   const remaining = uncertain ? null : Math.max(0, budget - used);
   const lastReliableAt = 'lastReliableAt' in fixture ? fixture.lastReliableAt : null;
@@ -46,11 +49,12 @@ export default function TodayScreen() {
   const progressText = uncertain
     ? `${used} minutes confirmed. Some usage was not verified, so remaining time is unknown.`
     : `${used} of ${budget} minutes used. ${remaining} minutes remaining.`;
-  const hasAppBreakdown = fixtureName === 'normal' || fixtureName === 'offline';
-  const breakdown = [
-    { label: 'Video', minutes: hasAppBreakdown ? 24 : null },
-    { label: 'Games', minutes: hasAppBreakdown ? 18 : null },
-  ];
+  const breakdown = showingScenario
+    ? [{ label: 'Video', minutes: fixtureName === 'incomplete' ? null : 24 }, { label: 'Games', minutes: fixtureName === 'incomplete' ? null : 18 }]
+    : appBudget.selectedPackages.map((packageName) => ({
+      label: packageName.split('.').pop()?.replace(/[-_]/g, ' ') ?? packageName,
+      minutes: null,
+    }));
 
   return <Screen>
     <UiText variant="display">Today</UiText>
@@ -58,9 +62,13 @@ export default function TodayScreen() {
     {noticeTone ? <Banner message={fixture.copy} tone={noticeTone} /> : null}
 
     {empty ? <Card title="Make room for balance">
-      <UiText>{fixture.copy}</UiText>
+      <UiText>{showingScenario ? fixture.copy : 'Choose the apps you want to include in your daily budget.'}</UiText>
       <Button label="Choose apps" onPress={() => router.push('/apps')} />
     </Card> : <>
+      {!showingScenario ? <Card title="Selected apps">
+        <UiText>{appBudget.selectedPackages.length} apps share this daily budget.</UiText>
+        <Button label="Manage apps and budget" variant="secondary" onPress={() => router.push('/apps')} />
+      </Card> : null}
       <BudgetCard used={used} usedLabel={uncertain ? 'Confirmed' : 'Used'} budget={budget}
         remaining={remaining === null ? 'Unknown' : `${remaining} min`}
         progressText={progressText} resetAt={formatReset()} />
