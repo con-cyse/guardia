@@ -60,8 +60,9 @@ export default function AppsScreen() {
       saved.save({ selectedPackages: safeSelection, dailyMinutes: Number(budget) });
       setMessage('Changes saved. Recorded usage was left unchanged.');
       setPin(''); setAuthorize(false);
-    } catch {
-      setMessage('Secure authorization failed. No changes were saved.');
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : 'Unknown native error';
+      setMessage(__DEV__ ? `Secure authorization failed: ${detail}. No changes were saved.` : 'Secure authorization failed. No changes were saved.');
     } finally { setAuthorizing(false); }
   }
 
