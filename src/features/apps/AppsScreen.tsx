@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/layout/Screen';
@@ -7,6 +8,7 @@ import { spacing, touchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getVisibleApps, isAvailable, type VisibleAndroidApp } from '../../../modules/guardia-android-capabilities/src';
 import { useAppBudget } from './AppBudgetContext';
+import { useGuardianPin } from '@/features/guardian/GuardianPinContext';
 
 function validBudget(value: string) {
   return /^\d{1,4}$/.test(value) && Number(value) <= 1440;
@@ -15,6 +17,7 @@ function validBudget(value: string) {
 export default function AppsScreen() {
   const colors = useTheme();
   const saved = useAppBudget();
+  const guardian = useGuardianPin();
   const [apps, setApps] = useState<VisibleAndroidApp[]>([]);
   const [selection, setSelection] = useState(saved.selectedPackages);
   const [budget, setBudget] = useState(String(saved.dailyMinutes));
@@ -23,6 +26,8 @@ export default function AppsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [authorize, setAuthorize] = useState(false);
+  const [pin, setPin] = useState('');
+  const [authorizing, setAuthorizing] = useState(false);
   const saveRef = useRef<React.ComponentRef<typeof View>>(null);
   const budgetValid = validBudget(budget);
   const essentialPackages = useMemo(() => new Set(apps.filter((app) => app.isEssential).map((app) => app.packageName)), [apps]);
@@ -45,10 +50,19 @@ export default function AppsScreen() {
       ? current.filter((item) => item !== packageName) : [...current, packageName]);
   }
 
-  function savePreview() {
-    saved.save({ selectedPackages: safeSelection, dailyMinutes: Number(budget) });
-    setMessage('Preview saved. Recorded usage was left unchanged.');
-    setAuthorize(false);
+  async function authorizeSave() {
+    setAuthorizing(true);
+    try {
+      if (!(await guardian.verify(pin))) {
+        setMessage('PIN incorrect or temporarily locked. No changes were saved.');
+        return;
+      }
+      saved.save({ selectedPackages: safeSelection, dailyMinutes: Number(budget) });
+      setMessage('Changes saved. Recorded usage was left unchanged.');
+      setPin(''); setAuthorize(false);
+    } catch {
+      setMessage('Secure authorization failed. No changes were saved.');
+    } finally { setAuthorizing(false); }
   }
 
   return <Screen>
@@ -97,10 +111,14 @@ export default function AppsScreen() {
     <Dialog visible={authorize} title="Guardian authorization required" onClose={() => setAuthorize(false)} returnFocusRef={saveRef}>
       <UiText>Review: {safeSelection.length} apps · {Number(budget)} minutes per day.</UiText>
       <UiText variant="caption" muted>Saved usage will remain unchanged.</UiText>
-      {__DEV__ ? <>
-        <Banner message="Development preview only. This does not check a guardian PIN or protect real settings." tone="warning" />
-        <Button label="Preview save as guardian" onPress={savePreview} />
-      </> : <Banner message="Secure guardian authorization is not available in this build. No changes were saved." tone="warning" />}
+      {!guardian.available ? <Banner message="Secure guardian authorization is unavailable in this build. No changes were saved." tone="warning" /> : !guardian.configured ? <>
+        <Banner message="Set a guardian PIN before saving protected changes." tone="warning" />
+        <Button label="Set guardian PIN" onPress={() => { setAuthorize(false); router.push('/guardian'); }} />
+      </> : <>
+        <Field label="Guardian PIN" value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={12} />
+        {message ? <Banner message={message} tone="danger" /> : null}
+        <Button label={authorizing ? 'Checking…' : 'Authorize and save'} onPress={authorizeSave} disabled={authorizing || pin.length < 6} />
+      </>}
     </Dialog>
   </Screen>;
 }

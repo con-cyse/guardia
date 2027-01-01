@@ -1,18 +1,29 @@
 package com.guardia.capabilities
 
-import android.app.AppOpsManager
-import android.app.usage.UsageStatsManager
-import android.app.usage.UsageEvents
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import java.security.SecureRandom
+import android.util.Base64
 import java.util.Calendar
 
 class GuardiaAndroidCapabilitiesModule : Module() {
@@ -29,6 +40,10 @@ class GuardiaAndroidCapabilitiesModule : Module() {
         Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       )
     }
+
+    Function("hasGuardianPin") { hasGuardianPin() }
+    AsyncFunction("setGuardianPin") { currentPin: String?, pin: String -> setGuardianPin(currentPin, pin) }
+    AsyncFunction("verifyGuardianPin") { pin: String -> verifyGuardianPin(pin) }
 
     AsyncFunction("getVisibleApps") {
       val packageManager = context.packageManager
@@ -63,6 +78,77 @@ class GuardiaAndroidCapabilitiesModule : Module() {
     AsyncFunction("getContinuityReport") { packageName: String ->
       getContinuityReport(packageName)
     }
+  }
+
+  private fun hasGuardianPin(): Boolean = try {
+    decryptGuardianRecord() != null
+  } catch (_: Exception) { false }
+
+  @Synchronized
+  private fun setGuardianPin(currentPin: String?, pin: String) {
+    require(pin.matches(Regex("[0-9]{6,12}"))) { "PIN must contain 6 to 12 digits." }
+    if (decryptGuardianRecord() != null && (currentPin == null || !verifyGuardianPin(currentPin))) {
+      throw IllegalStateException("Current guardian PIN is invalid or temporarily locked.")
+    }
+    val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+    val verifier = derivePin(pin, salt)
+    val plaintext = Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + Base64.encodeToString(verifier, Base64.NO_WRAP)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, guardianKey()) }
+    val encrypted = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+    val record = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    check(context.getSharedPreferences("guardia_guardian", Context.MODE_PRIVATE).edit()
+      .putString("pin", record).putInt("failedAttempts", 0).putLong("lockedUntil", 0L).commit()) {
+      "Could not securely save the guardian PIN."
+    }
+  }
+
+  @Synchronized
+  private fun verifyGuardianPin(pin: String): Boolean {
+    val preferences = context.getSharedPreferences("guardia_guardian", Context.MODE_PRIVATE)
+    val now = System.currentTimeMillis()
+    if (preferences.getLong("lockedUntil", 0L) > now) return false
+    val record = decryptGuardianRecord() ?: return false
+    val parts = record.split(':')
+    if (parts.size != 2) return false
+    val salt = Base64.decode(parts[0], Base64.NO_WRAP)
+    val expected = Base64.decode(parts[1], Base64.NO_WRAP)
+    val valid = pin.matches(Regex("[0-9]{6,12}")) && java.security.MessageDigest.isEqual(expected, derivePin(pin, salt))
+    val failures = if (valid) 0 else preferences.getInt("failedAttempts", 0) + 1
+    check(preferences.edit().putInt("failedAttempts", failures)
+      .putLong("lockedUntil", if (failures >= 5) now + 30_000L else 0L).commit()) {
+      "Could not persist guardian PIN attempt status."
+    }
+    return valid
+  }
+
+  private fun decryptGuardianRecord(): String? {
+    val record = context.getSharedPreferences("guardia_guardian", Context.MODE_PRIVATE).getString("pin", null) ?: return null
+    val parts = record.split(':')
+    if (parts.size != 2) return null
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, guardianKey(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+    return String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
+  }
+
+  private fun guardianKey(): SecretKey {
+    val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (keyStore.getKey("guardia_guardian_pin", null) as? SecretKey)?.let { return it }
+    return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+      init(KeyGenParameterSpec.Builder("guardia_guardian_pin", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+    }.generateKey()
+  }
+
+  private fun derivePin(pin: String, salt: ByteArray): ByteArray {
+    val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(pin.toByteArray(Charsets.UTF_8), "HmacSHA256")) }
+    val block = mac.doFinal(salt + byteArrayOf(0, 0, 0, 1))
+    val result = block.copyOf()
+    var previous = block
+    repeat(119_999) {
+      previous = mac.doFinal(previous)
+      for (index in result.indices) result[index] = (result[index].toInt() xor previous[index].toInt()).toByte()
+    }
+    return result
   }
 
   private fun getEssentialPackages(packageManager: PackageManager): Map<String, String> {
