@@ -87,9 +87,11 @@ class GuardiaAndroidCapabilitiesModule : Module() {
   @Synchronized
   private fun setGuardianPin(currentPin: String?, pin: String) {
     require(pin.matches(Regex("[0-9]{6,12}"))) { "PIN must contain 6 to 12 digits." }
-    if (decryptGuardianRecord() != null && (currentPin == null || !verifyGuardianPin(currentPin))) {
+    val preferences = context.getSharedPreferences("guardia_guardian", Context.MODE_PRIVATE)
+    if (preferences.contains("pin") && (currentPin == null || !verifyGuardianPin(currentPin))) {
       throw IllegalStateException("Current guardian PIN is invalid or temporarily locked.")
     }
+    if (!preferences.contains("pin")) deleteGuardianKey()
     val salt = ByteArray(16).also(SecureRandom()::nextBytes)
     val verifier = derivePin(pin, salt)
     val plaintext = Base64.encodeToString(salt, Base64.NO_WRAP) + ":" + Base64.encodeToString(verifier, Base64.NO_WRAP)
@@ -137,6 +139,11 @@ class GuardiaAndroidCapabilitiesModule : Module() {
       init(KeyGenParameterSpec.Builder("guardia_guardian_pin", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
     }.generateKey()
+  }
+
+  private fun deleteGuardianKey() {
+    val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    if (keyStore.containsAlias("guardia_guardian_pin")) keyStore.deleteEntry("guardia_guardian_pin")
   }
 
   private fun derivePin(pin: String, salt: ByteArray): ByteArray {
