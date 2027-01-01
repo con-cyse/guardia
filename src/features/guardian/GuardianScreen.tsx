@@ -24,8 +24,10 @@ export default function GuardianScreen() {
         await guardian.setPin(guardian.configured ? current : null, pin);
         setCurrent(''); setPin(''); setConfirm(''); setMessage('Guardian PIN saved on this Android device.');
       }
-    } catch {
-      setMessage('Could not save the guardian PIN. Protected changes remain unavailable.');
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : 'Unknown error';
+      console.error('Guardian PIN save failed', cause);
+      setMessage(__DEV__ ? `Could not save the guardian PIN: ${detail}` : 'Could not save the guardian PIN. Protected changes remain unavailable.');
     } finally { setSaving(false); }
   }
 
